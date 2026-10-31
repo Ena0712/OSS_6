@@ -37,3 +37,23 @@ button{
         text-align: right;
         margin-right: 20px;
     }
+
+    #message{
+        min-height:1.5rem;
+        font-weight:bold;
+    }
+    #message.error
+    {
+        color: crimson;
+    }
+
+    #message.success
+    {
+        color:green;
+    }
+
+    #search
+    {
+        width:200px;
+        margin-bottom:8px;
+    }
