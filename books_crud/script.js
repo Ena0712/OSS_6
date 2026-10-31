@@ -1,17 +1,66 @@
-const APU_URL = "https://6ae611a2877d34ccafc2a798.mockapi.io/books";
-let books = [];
+const API_URL = "https://6ae611a2877d34ccafc2a798.mockapi.io/books";
+
 
 
 const btn1 = document.querySelector("#btn1");
+const btnCancel = document.querySelector("#btnCancel");
 const title = document.querySelector("#title");
 const author = document.querySelector("#author");
 const cate = document.querySelector("#cate");
 const price = document.querySelector("#price");
+const search = document.querySelector("#search");
+const message = document.querySelector("#message");
 const list = document.querySelector("#list");
 
-
-let nextId = 4;
+let books = [];
 let editingId = null;
+
+function showMessage(text, type) {
+    message.textContent = text;
+    message.className = type || "";
+}
+
+//GET
+async function loadBooks() {
+    const response = await fetch(API_URL);
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+
+    books = await response.json();
+    render();
+}
+
+//POST
+async function addBook(book) {
+    const response = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(book) });
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+    await loadBooks();
+}
+
+//update
+async function updateBook(id, updatedData) {
+    const response = await fetch('${API_URL}/${id}', { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updatedData) });
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+    await loadBooks();
+}
+
+//delete
+async function deleteBook(id) {
+    const response = await fetch('${API_URL}/${id}', { method: "DELETE" });
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+    await loadBooks();
+}
 
 function makeList(className, text) {
     const span = document.createElement("span");
@@ -23,7 +72,19 @@ function makeList(className, text) {
 function render() {
     list.innerHTML = "";
 
-    books.forEach(function (book) {
+    const keyword = search.value.trim().toLowerCase();
+    const filtered = books.filter(function (book) {
+        return String(book.title).toLowerCase().includes(keyword) || String(book.author).toLowerCase().includes(keyword);
+    });
+
+    if (filtered.length === 0) {
+        const li = document.createElement("li");
+        li.textContent = keyword ? "검색 결과가 없습니다." : "등록된 도서가 없습니다.";
+        list.appendChild(li);
+        return;
+    }
+
+    filtered.forEach(function (book) {
         const li = document.createElement("li");
         li.dataset.id = book.id;
 
@@ -53,54 +114,71 @@ function render() {
     });
 }
 
-btn1.addEventListener("click", function () {
-
-    if (isNaN(Number(price.value))) {
-        alert("가격은 숫자로 입력하세요.");
-        price.focus();
-        return false;
+function validate() {
+    if (title.value.trim() === "" || author.value.trim() === "" || cate.value.trim() === "" || price.value.trim() === "") {
+        return "모든 항목을 입력하세요.";
     }
 
-    const p = Number(price.value);
-    if (p < 100 || p > 1000000) {
-        alert("가격은 100원 이상 1,000,000원 이하로 입력하세요.");
-        price.focus();
-        return false;
+    if (title.value.trim().length > 50) {
+        return "제목은 50자 이하로 입력해주세요.";
     }
-
-    if (title.value === "" || author.value === "" ||
-        cate.value === "" || price.value === "") {
-        alert("모든 항목을 입력하세요");
-        return;
+    if (author.value.trim().length > 20) {
+        return "저자는 20자 이하로 입력해주세요.";
     }
-    if (isNaN(Number(price.value))) {
-        alert("가격은 숫자로 입력하세요");
-        return;
-    }
-    if (editingId === null) {
-        books.push({
-            id: nextId++,
-            title: title.value,
-            author: author.value,
-            category: cate.value,
-            price: Number(price.value)
-        });
+    return "";
+}
 
-    } else {
-        const book = books.find(function (b) { return b.id === editingId; });
-        book.title = title.value;
-        book.author = author.value;
-        book.category = cate.value;
-        book.price = Number(price.value);
-
-        editingId = null;
-        btn1.textContent = "확인";
-    }
-
+function resetForm() {
     title.value = author.value = cate.value = price.value = "";
+    editingId = null;
+    btn1.textContent = "Add";
+    btnCancel = true;
+}
 
-    render();
+
+
+btn1.addEventListener("click", async function () {
+    const errorText = validate();
+    if (errorText) {
+        showMessage(errorText, "error");
+        return;
+    }
+
+    const book = {
+        title: title.value.trim(),
+        author: author.value.trim(),
+        category: cate.value.trim(),
+        price: Number(price.value)
+    };
+
+    btn1.disabled = true;
+
+    try {
+        if (editingId === null) {
+            await addBook(book);
+            showMessage("도서를 등록했습니다.", "success");
+        }
+        else {
+            await updateBook(editingId, book);
+            showMessage("도서를 수정했습니다.", "success");
+        }
+        resetForm();
+    }
+    catch (error) {
+        showMessage(`요청에 실패하였습니다. (${error.message})`, "error");
+    }
+    finally {
+        btn1.disabled = false;
+    }
 });
+
+btnCancel.addEventListener("click", function () {
+    resetForm();
+    showMessage("", "");
+});
+
+search.addEventListener("input", render);
+
 function editItem(id) {
     const book = books.find(function (b) { return b.id === id; });
 
@@ -111,18 +189,38 @@ function editItem(id) {
 
     editingId = id;
     btn1.textContent = "저장";
+    btnCancel.hidden = false;
+    showMessage("", "");
 }
 
-function delItem(id) {
-    const index = books.findIndex(function (b) { return b.id === id; });
-    books.splice(index, 1);
-
-    if (editingId === id) {
-        editingId = null;
-        btn1.textContent = "확인";
-        title.value = author.value = cate.value = price.value = "";
+async function delItem(id)
+{
+    if(!confirm("정말 삭제할까요?"))
+    {
+        return;
     }
-    render();
+    try{
+        await deleteBook(id);
+
+        if(editingId===id)
+        {
+            resetForm();
+        }
+        showMessage("도서를 삭제했습니다.","success");
+    }
+    catch(error){
+        showMessage(`삭제에 실패했습니다. (${error.message})`, "error");
+    }
 }
 
-render();
+async function init()
+{
+    try{
+        await loadBooks();
+    }
+    catch(error)
+    {
+        showMessage(`목록을 불러오지 못했습니다. (${error.message})`, "error");
+    }
+}
+init();
